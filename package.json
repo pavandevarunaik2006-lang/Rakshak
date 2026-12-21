@@ -1,0 +1,14 @@
+{
+  "name": "rakshak",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Rakshak — AI-powered local disaster and road-risk intelligence platform",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "db:setup": "npm --prefix server run db:seed",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix server test"
+  }
+}
