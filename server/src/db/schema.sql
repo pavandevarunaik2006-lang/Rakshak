@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   phone           VARCHAR(20)   NULL,
   city            VARCHAR(100)  NULL,
   is_active       TINYINT(1)    NOT NULL DEFAULT 1,
+  is_demo         TINYINT(1)    NOT NULL DEFAULT 0,
   reset_token_hash VARCHAR(64)  NULL,
   reset_expires_at DATETIME     NULL,
   last_login_at   DATETIME      NULL,

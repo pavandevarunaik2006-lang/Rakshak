@@ -26,7 +26,7 @@ export function formatIncident(r) {
     resolvedAt: r.resolved_at,
     isDemo: Boolean(r.is_demo),
     reporterId: r.user_id,
-    reporterName: r.is_demo ? 'Demo data' : r.reporter_name || 'Deleted user',
+    reporterName: r.reporter_name || (r.is_demo ? 'Demo data' : 'Deleted user'),
     imageUrl: r.cover_path ? `/uploads/${r.cover_path}` : null,
     imageCount: Number(r.image_count || 0),
   };

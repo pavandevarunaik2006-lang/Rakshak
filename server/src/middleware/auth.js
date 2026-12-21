@@ -17,8 +17,9 @@ export async function requireAuth(req, _res, next) {
   } catch {
     throw new HttpError(401, 'Session expired. Please sign in again.');
   }
-  const user = await one('SELECT id, name, email, role, is_active FROM users WHERE id = ?', [payload.sub]);
+  const user = await one('SELECT id, name, email, role, is_active, is_demo FROM users WHERE id = ?', [payload.sub]);
   if (!user || !user.is_active) throw new HttpError(401, 'Account not available');
+  if (user.is_demo && !config.demoMode) throw new HttpError(401, 'Demo accounts are disabled on this server');
   req.user = user;
   next();
 }

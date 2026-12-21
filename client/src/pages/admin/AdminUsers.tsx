@@ -8,7 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, PageHeader, Select, Skeleton } from '../../components/ui';
 
-interface AdminUser { id: number; name: string; email: string; role: Role; isActive: boolean; city: string | null; createdAt: string; lastLoginAt: string | null; reports: number }
+interface AdminUser { id: number; name: string; email: string; role: Role; isActive: boolean; isDemo: boolean; city: string | null; createdAt: string; lastLoginAt: string | null; reports: number }
 type Pending = { user: AdminUser; change: { role?: Role; isActive?: boolean } } | null;
 
 export default function AdminUsers() {
@@ -56,16 +56,17 @@ export default function AdminUsers() {
               <tbody>
                 {data?.users.map((u) => {
                   const self = u.id === me?.id;
+                  const locked = self || u.isDemo;
                   return (
                     <tr key={u.id} className="border-b border-ink-700/60 last:border-0">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
                           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink-700 text-[11px] font-semibold text-ink-100">{initials(u.name)}</span>
-                          <span className="min-w-0"><span className="block truncate text-ink-50">{u.name}{self && <span className="ml-1.5 text-xs text-ink-400">(you)</span>}</span><span className="block truncate text-xs text-ink-400">{u.email}</span></span>
+                          <span className="min-w-0"><span className="block truncate text-ink-50">{u.name}{self && <span className="ml-1.5 text-xs text-ink-400">(you)</span>}{u.isDemo && <span className="ml-1.5 rounded bg-ink-700 px-1.5 py-px text-[10px] font-medium tracking-wide text-ink-300 uppercase">Demo</span>}</span><span className="block truncate text-xs text-ink-400">{u.email}</span></span>
                         </div>
                       </td>
                       <td className="px-3">
-                        <Select className="h-8 w-32 text-[12.5px]" value={u.role} disabled={self} aria-label={`Role for ${u.name}`}
+                        <Select className="h-8 w-32 text-[12.5px]" value={u.role} disabled={locked} title={u.isDemo ? 'Shared demo accounts cannot be changed' : undefined} aria-label={`Role for ${u.name}`}
                           onChange={(e) => setPending({ user: u, change: { role: e.target.value as Role } })}>
                           <option value="citizen">Citizen</option><option value="admin">Administrator</option>
                         </Select>
@@ -75,7 +76,7 @@ export default function AdminUsers() {
                       <td className="px-3 text-ink-300">{dateShort(u.createdAt)}</td>
                       <td className="px-3 text-ink-300">{u.lastLoginAt ? ago(u.lastLoginAt) : 'Never'}</td>
                       <td className="px-5 text-right">
-                        <Button size="sm" variant={u.isActive ? 'ghost' : 'secondary'} disabled={self} onClick={() => setPending({ user: u, change: { isActive: !u.isActive } })}>
+                        <Button size="sm" variant={u.isActive ? 'ghost' : 'secondary'} disabled={locked} title={u.isDemo ? 'Shared demo accounts cannot be changed' : undefined} onClick={() => setPending({ user: u, change: { isActive: !u.isActive } })}>
                           {u.isActive ? 'Deactivate' : 'Reactivate'}
                         </Button>
                       </td>

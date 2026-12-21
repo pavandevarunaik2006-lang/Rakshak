@@ -11,6 +11,9 @@ export const pool = mysql.createPool({
   decimalNumbers: true,
 });
 
+// Store and compare every timestamp in UTC, whatever the MySQL server's own time zone is.
+pool.on('connection', (conn) => conn.query("SET time_zone = '+00:00'"));
+
 export async function query(sql, params = []) {
   const [rows] = await pool.query(sql, params);
   return rows;

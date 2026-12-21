@@ -86,19 +86,20 @@ r.get('/users', async (req, res) => {
   const q = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query);
   const like = `%${q.q || ''}%`;
   const rows = await query(
-    `SELECT u.id, u.name, u.email, u.role, u.is_active AS isActive, u.city, u.created_at AS createdAt, u.last_login_at AS lastLoginAt,
+    `SELECT u.id, u.name, u.email, u.role, u.is_active AS isActive, u.is_demo AS isDemo, u.city, u.created_at AS createdAt, u.last_login_at AS lastLoginAt,
        COUNT(i.id) AS reports
      FROM users u LEFT JOIN incidents i ON i.user_id = u.id
      WHERE u.name LIKE ? OR u.email LIKE ? GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500`, [like, like]);
-  res.json({ users: rows.map((u) => ({ ...u, isActive: Boolean(u.isActive), reports: Number(u.reports) })) });
+  res.json({ users: rows.map((u) => ({ ...u, isActive: Boolean(u.isActive), isDemo: Boolean(u.isDemo), reports: Number(u.reports) })) });
 });
 
 r.patch('/users/:id', async (req, res) => {
   const id = Number(req.params.id);
   const body = z.object({ role: z.enum(['citizen', 'admin']).optional(), isActive: z.boolean().optional() }).parse(req.body);
   if (id === req.user.id) throw new HttpError(400, 'You cannot change your own role or deactivate yourself');
-  const target = await one('SELECT id, role FROM users WHERE id = ?', [id]);
+  const target = await one('SELECT id, role, is_demo FROM users WHERE id = ?', [id]);
   if (!target) throw new HttpError(404, 'User not found');
+  if (target.is_demo) throw new HttpError(403, 'Shared demo accounts cannot be changed');
   if (body.role) await query('UPDATE users SET role = ? WHERE id = ?', [body.role, id]);
   if (body.isActive !== undefined) await query('UPDATE users SET is_active = ? WHERE id = ?', [body.isActive ? 1 : 0, id]);
   if (body.role && body.role !== target.role) {

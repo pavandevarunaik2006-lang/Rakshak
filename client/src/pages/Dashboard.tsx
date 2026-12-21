@@ -18,6 +18,7 @@ import { IncidentDetailModal } from '../components/IncidentDetail';
 import { RiskFactors, RiskGauge, MethodNote } from '../components/RiskCard';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { PlaceBar } from '../components/PlaceBar';
+import { useCountUp } from '../hooks/useCountUp';
 
 interface DashStats {
   totals: { total: number; active: number; verifiedActive: number; pending: number; critical: number; resolved: number; demo: number };
@@ -31,6 +32,10 @@ interface DashStats {
 
 const tooltipStyle = { background: '#0d1422', border: '1px solid #1e2a41', borderRadius: 10, fontSize: 12, color: '#d5dce8' };
 
+function Counted({ value }: { value: number }) {
+  return <>{useCountUp(value, { duration: 800 }).toLocaleString('en-IN')}</>;
+}
+
 function StatCard({ label, value, icon, tone, sub, loading }: { label: string; value?: number; icon: React.ReactNode; tone: string; sub?: string; loading?: boolean }) {
   return (
     <Card className="p-4 sm:p-5">
@@ -38,7 +43,7 @@ function StatCard({ label, value, icon, tone, sub, loading }: { label: string; v
         <p className="text-[13px] text-ink-300">{label}</p>
         <span className={`flex size-8 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
       </div>
-      {loading ? <Skeleton className="mt-3 h-8 w-16" /> : <p className="mt-2 text-[28px] leading-tight font-semibold tracking-tight text-ink-50 tabular">{(value ?? 0).toLocaleString('en-IN')}</p>}
+      {loading ? <Skeleton className="mt-3 h-8 w-16" /> : <p className="mt-2 text-[28px] leading-tight font-semibold tracking-tight text-ink-50 tabular"><Counted value={value ?? 0} /></p>}
       {sub && <p className="mt-1 text-xs text-ink-400">{sub}</p>}
     </Card>
   );

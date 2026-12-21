@@ -32,7 +32,7 @@ export function NotificationsMenu({ onOpenIncident }: { onOpenIncident: (id: num
         {unread > 0 && <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-risk-critical px-1 text-[10px] font-bold text-white tabular">{unread > 9 ? '9+' : unread}</span>}
       </IconButton>
       {open && (
-        <div className="fixed inset-x-3 top-16 z-[1300] animate-slide-up overflow-hidden rounded-xl border border-ink-600 bg-ink-800 shadow-2xl shadow-black/50 sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-96">
+        <div className="fixed inset-x-3 top-16 z-[1300] origin-top-right animate-pop-in overflow-hidden rounded-xl border border-ink-600 bg-ink-800 shadow-2xl shadow-black/50 sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-96">
           <div className="flex items-center justify-between border-b border-ink-600/70 px-4 py-3">
             <p className="text-sm font-semibold text-ink-50">Notifications</p>
             <div className="flex items-center gap-1">

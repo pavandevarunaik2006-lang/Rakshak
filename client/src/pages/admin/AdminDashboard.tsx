@@ -14,6 +14,11 @@ import { BaseMap, FitBounds, InvalidateOnResize } from '../../components/map/Bas
 import { hazardIcon } from '../../components/map/icons';
 import { IncidentPopup } from '../../components/map/IncidentPopup';
 import { IncidentDetailModal } from '../../components/IncidentDetail';
+import { useCountUp } from '../../hooks/useCountUp';
+
+function Counted({ value }: { value: number }) {
+  return <>{useCountUp(value, { duration: 800 })}</>;
+}
 
 interface AdminStats {
   monthly: { month: string; reported: number; resolved: number; rejected: number }[];
@@ -52,7 +57,7 @@ export default function AdminDashboard() {
           ].map(({ k, v, icon: I, tone, note }) => (
             <Card key={k} className="p-4">
               <div className="flex items-center justify-between"><p className="text-[12.5px] text-ink-300">{k}</p><span className={`flex size-7 items-center justify-center rounded-lg ${tone}`}><I className="size-3.5" /></span></div>
-              {stats.loading ? <Skeleton className="mt-3 h-7 w-14" /> : <p className="mt-2 text-2xl font-semibold text-ink-50 tabular">{v ?? 0}</p>}
+              {stats.loading ? <Skeleton className="mt-3 h-7 w-14" /> : <p className="mt-2 text-2xl font-semibold text-ink-50 tabular">{typeof v === "string" ? v : <Counted value={v ?? 0} />}</p>}
               {note && <p className="mt-0.5 text-[11px] text-ink-400">{note}</p>}
             </Card>
           ))}

@@ -186,12 +186,16 @@ export default function Profile() {
 
           <Card>
             <CardHeader title="Change password" icon={<KeyRound className="size-4" />} />
+            {u?.isDemo ? (
+              <p className="p-5 text-[13px] text-ink-300">This is a shared demo account, so its password stays fixed for everyone. Create your own account to set a password.</p>
+            ) : (
             <form onSubmit={changePassword} className="grid gap-4 p-5 sm:grid-cols-3" noValidate>
               <Field label="Current password" htmlFor="cur" error={pwErr.current}><Input id="cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} invalid={!!pwErr.current} /></Field>
               <Field label="New password" htmlFor="new" error={pwErr.next}><Input id="new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} invalid={!!pwErr.next} /></Field>
               <Field label="Confirm new password" htmlFor="conf" error={pwErr.confirm}><Input id="conf" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} invalid={!!pwErr.confirm} /></Field>
               <div className="sm:col-span-3"><PasswordChecklist value={pw.next} /><Button type="submit" className="mt-4" variant="secondary" loading={savingPw}>Update password</Button></div>
             </form>
+            )}
           </Card>
         </div>
       </div>

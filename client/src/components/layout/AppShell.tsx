@@ -9,6 +9,7 @@ import { Logo } from './Logo';
 import { NotificationsMenu } from './NotificationsMenu';
 import { IncidentDetailModal } from '../IncidentDetail';
 import { Button, IconButton, cx } from '../ui';
+import { DemoBanner } from '../DemoAccess';
 
 const NAV = [
   { section: 'Overview', items: [
@@ -75,7 +76,7 @@ function ProfileMenu() {
         <ChevronDown className="hidden size-3.5 text-ink-400 md:block" />
       </button>
       {open && (
-        <div role="menu" className="absolute top-11 right-0 z-[1300] w-60 animate-slide-up overflow-hidden rounded-xl border border-ink-600 bg-ink-800 p-1 shadow-2xl shadow-black/50">
+        <div role="menu" className="absolute top-11 right-0 z-[1300] w-60 origin-top-right animate-pop-in overflow-hidden rounded-xl border border-ink-600 bg-ink-800 p-1 shadow-2xl shadow-black/50">
           <div className="px-3 py-2.5">
             <p className="truncate text-sm font-medium text-ink-50">{user.name}</p>
             <p className="truncate text-xs text-ink-300">{user.email}</p>
@@ -135,6 +136,7 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <DemoBanner />
         <header className="z-[1100] flex h-14 shrink-0 items-center justify-between gap-3 border-b border-ink-700/80 bg-ink-900/95 px-3 backdrop-blur sm:px-5">
           <div className="flex items-center gap-2">
             <IconButton label="Open menu" className="lg:hidden" onClick={() => setDrawer(true)}><Menu className="size-5" /></IconButton>

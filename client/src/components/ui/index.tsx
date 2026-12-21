@@ -8,7 +8,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 // ---------- Button ----------
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-500 text-white hover:bg-brand-400 shadow-sm shadow-brand-500/20 disabled:hover:bg-brand-500',
+  primary: 'bg-brand-500 text-white hover:bg-brand-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(0_0_0/0.4),0_4px_14px_-4px_rgb(14_165_233/0.45)] disabled:hover:bg-brand-500',
   secondary: 'bg-ink-700 text-ink-50 hover:bg-ink-600 border border-ink-600',
   outline: 'border border-ink-500 text-ink-100 hover:bg-ink-750 hover:border-ink-400',
   ghost: 'text-ink-200 hover:bg-ink-750 hover:text-ink-50',
@@ -155,8 +155,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[1500] flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] animate-fade-in sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" className={cx('flex max-h-[92vh] w-full animate-slide-up flex-col overflow-hidden rounded-t-2xl border border-ink-600 bg-ink-850 shadow-2xl sm:rounded-2xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
+    <div className="fixed inset-0 z-[1500] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[3px] animate-fade-in sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" className={cx('flex max-h-[92vh] w-full animate-dialog-in flex-col overflow-hidden rounded-t-2xl border border-ink-600 bg-ink-850 shadow-2xl sm:rounded-2xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
         <div className="flex items-center justify-between gap-4 border-b border-ink-600/70 px-5 py-4">
           <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink-50">{title}</h2>
           <IconButton label="Close" onClick={onClose}><X className="size-4.5" /></IconButton>

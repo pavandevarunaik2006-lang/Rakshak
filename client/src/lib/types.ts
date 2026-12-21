@@ -4,7 +4,7 @@ export type Severity = 'low' | 'moderate' | 'high' | 'critical';
 export type Status = 'pending' | 'verified' | 'in_progress' | 'resolved' | 'rejected';
 export type RiskCategory = 'low' | 'moderate' | 'high' | 'critical';
 
-export interface User { id: number; name: string; email: string; role: Role; phone: string | null; city: string | null; createdAt: string }
+export interface User { id: number; name: string; email: string; role: Role; phone: string | null; city: string | null; isDemo?: boolean; createdAt: string }
 
 export interface Incident {
   id: number; title: string; category: Category; description: string; severity: Severity; status: Status;

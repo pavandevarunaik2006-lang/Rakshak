@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleMarker, Tooltip } from 'react-leaflet';
-import {
-  ArrowRight, Camera, CloudRain, Gauge, MapPinned, Route, ShieldCheck, Siren, Bell, Search, CheckCircle2, Info, Layers,
-} from 'lucide-react';
+import { Marker, Tooltip, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import { ArrowRight, ArrowUpRight, Camera, CloudRain, Route, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLocationCtx } from '../context/LocationContext';
+import { useAppConfig } from '../hooks/useAppConfig';
+import { useCountUp } from '../hooks/useCountUp';
 import { Logo } from '../components/layout/Logo';
 import { BaseMap } from '../components/map/BaseMap';
-import { Button, Skeleton, cx } from '../components/ui';
+import { DemoAccess, useDemoSignIn } from '../components/DemoAccess';
+import { Button, cx } from '../components/ui';
 import { CATEGORIES, SEVERITIES, STATUSES } from '../lib/constants';
 import type { Category, Severity, Status } from '../lib/types';
 
@@ -17,18 +19,66 @@ interface PublicStats {
   preview: { id: number; category: Category; severity: Severity; status: Status; lat: number; lng: number; isDemo: boolean }[];
 }
 
-function Stat({ label, value, tone }: { label: string; value: number | undefined; tone?: string }) {
+const SCAN_MS = 1800;
+
+/** Hazard dots that appear as the scan line passes over them (delay = horizontal position). */
+function ScanReveal({ points }: { points: PublicStats['preview'] }) {
+  const map = useMap();
+  const [width, setWidth] = useState(() => map.getSize().x);
+  useEffect(() => { const f = () => setWidth(map.getSize().x); map.on('resize', f); return () => { map.off('resize', f); }; }, [map]);
   return (
-    <div className="px-5 py-4">
-      {value === undefined ? <Skeleton className="h-7 w-14" /> : <p className={cx('text-2xl font-semibold tracking-tight tabular', tone || 'text-ink-50')}>{value.toLocaleString('en-IN')}</p>}
-      <p className="mt-0.5 text-[12.5px] text-ink-300">{label}</p>
-    </div>
+    <>
+      {points.map((p) => {
+        const x = map.latLngToContainerPoint([p.lat, p.lng]).x;
+        const delay = 150 + Math.max(0, Math.min(1, x / width)) * SCAN_MS * 0.9;
+        const sev = SEVERITIES[p.severity].color;
+        const size = p.severity === 'critical' ? 14 : p.severity === 'high' ? 12 : 10;
+        const icon = L.divIcon({
+          className: 'rk-marker',
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+          html: `<span class="rk-dot" style="--d:${Math.round(delay)}ms;display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${CATEGORIES[p.category].color};box-shadow:0 0 0 2px ${sev}${p.status === 'pending' ? '99' : ''},0 2px 8px rgb(0 0 0/.6)"></span>`,
+        });
+        return (
+          <Marker key={p.id} position={[p.lat, p.lng]} icon={icon} keyboard={false}>
+            <Tooltip className="rk-tip" direction="top" offset={[0, -8]}>
+              {CATEGORIES[p.category].label} · {SEVERITIES[p.severity].label} · {STATUSES[p.status].label}{p.isDemo ? ' · sample' : ''}
+            </Tooltip>
+          </Marker>
+        );
+      })}
+    </>
   );
 }
+
+function Count({ value, delay, className }: { value: number | undefined; delay: number; className?: string }) {
+  const n = useCountUp(value, { delay, duration: 1100 });
+  return <span className={cx('tabular', className)}>{value === undefined ? '—' : n.toLocaleString('en-IN')}</span>;
+}
+
+function Pin({ color, ring, children }: { color: string; ring: string; children: React.ReactNode }) {
+  return (
+    <span className="relative inline-block h-[30px] w-[26px] shrink-0">
+      <svg viewBox="0 0 34 40" className="absolute inset-0 size-full drop-shadow-[0_2px_4px_rgb(0_0_0/0.5)]">
+        <path d="M17 39s13-12.1 13-22A13 13 0 1 0 4 17c0 9.9 13 22 13 22z" fill={color} stroke={ring} strokeWidth="2.6" />
+      </svg>
+      <span className="absolute inset-x-0 top-[5px] flex justify-center text-white">{children}</span>
+    </span>
+  );
+}
+
+const FLOW = [
+  { icon: Camera, title: 'A citizen reports it', body: 'Pin on the map, category, severity and up to three photos. It shows up on the map at once, marked unverified.', status: 'pending' as Status },
+  { icon: ShieldCheck, title: 'An administrator checks it', body: 'Reports are verified, worked on, resolved or rejected with a reason. The reporter hears about every change.', status: 'verified' as Status },
+  { icon: CloudRain, title: 'Rainfall is folded in', body: 'Live Open-Meteo rainfall for the past and next 24 hours raises the risk where water is already a problem.', status: 'in_progress' as Status },
+  { icon: Route, title: 'Your route is scored', body: 'Every hazard within 300 m of the road you will take, weighed and explained before you leave.', status: 'resolved' as Status },
+];
 
 export default function Landing() {
   const { user } = useAuth();
   const { place } = useLocationCtx();
+  const config = useAppConfig();
+  const { signIn, busy } = useDemoSignIn();
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [statsError, setStatsError] = useState(false);
 
@@ -40,19 +90,19 @@ export default function Landing() {
   }, []);
 
   const t = stats?.totals;
-  const cta = user ? '/dashboard' : '/register';
+  const citizenDemo = config?.demoMode ? config.demoAccounts.find((a) => a.role === 'citizen') : undefined;
+  const clock = useMemo(() => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }), []);
 
   return (
     <div className="min-h-dvh bg-ink-900 text-ink-100">
-      {/* Nav */}
-      <header className="sticky top-0 z-[1100] border-b border-ink-700/60 bg-ink-900/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
+      <header className="sticky top-0 z-[1100] border-b border-ink-700/50 bg-ink-900/80 backdrop-blur-md">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between px-5 sm:px-8">
           <Logo />
-          <nav className="hidden items-center gap-7 text-[13.5px] text-ink-300 md:flex">
-            <a href="#how" className="hover:text-ink-50">How it works</a>
-            <a href="#features" className="hover:text-ink-50">Features</a>
-            <a href="#navigation" className="hover:text-ink-50">Smart navigation</a>
-            <a href="#reporting" className="hover:text-ink-50">Reporting</a>
+          <nav className="hidden items-center gap-8 text-[13.5px] text-ink-300 md:flex">
+            <a href="#flow" className="transition-colors hover:text-ink-50">How it works</a>
+            <a href="#scoring" className="transition-colors hover:text-ink-50">Route scoring</a>
+            <a href="#hazards" className="transition-colors hover:text-ink-50">Hazards</a>
+            {config?.demoMode && <a href="#demo" className="transition-colors hover:text-ink-50">Demo</a>}
           </nav>
           <div className="flex items-center gap-2">
             {user ? (
@@ -60,7 +110,7 @@ export default function Landing() {
             ) : (
               <>
                 <Link to="/login" className="hidden sm:block"><Button size="sm" variant="ghost">Sign in</Button></Link>
-                <Link to="/register"><Button size="sm">Get started</Button></Link>
+                <Link to="/register"><Button size="sm" variant="secondary">Create account</Button></Link>
               </>
             )}
           </div>
@@ -68,231 +118,194 @@ export default function Landing() {
       </header>
 
       {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_70%_0%,rgba(14,165,233,0.10),transparent_70%)]" />
-        <div className="relative mx-auto grid max-w-7xl gap-12 px-5 pt-16 pb-20 sm:px-8 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:pt-24">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-ink-600 bg-ink-850 px-3 py-1 text-xs text-ink-200">
-              <span className="relative flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-risk-low/60" /><span className="relative size-2 rounded-full bg-risk-low" /></span>
-              Citizen-reported · Admin-verified · Weather-aware
-            </p>
-            <h1 className="mt-6 text-4xl leading-[1.08] font-semibold tracking-tight text-ink-50 sm:text-5xl">
-              Know the Risk.<br />Choose the Safer Road.
-            </h1>
-            <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-ink-300">
-              Rakshak maps floods, waterlogging, landslides, potholes and blocked roads reported by people in your city, then checks your route against them and the rainfall forecast before you leave.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/map"><Button size="lg" icon={<MapPinned className="size-4.5" />}>Explore map</Button></Link>
-              <Link to="/report"><Button size="lg" variant="secondary" icon={<Siren className="size-4.5" />}>Report a hazard</Button></Link>
-              <Link to={cta}><Button size="lg" variant="ghost">{user ? 'Dashboard' : 'Get started'} <ArrowRight className="size-4" /></Button></Link>
-            </div>
+      <section className="mx-auto grid max-w-7xl gap-14 px-5 pt-16 pb-24 sm:px-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:pt-24">
+        <div className="animate-rise">
+          <h1 className="text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] text-ink-50 sm:text-6xl">
+            Know the risk.<br /><span className="text-ink-300">Choose the safer road.</span>
+          </h1>
+          <p className="mt-6 max-w-md text-[16.5px] leading-relaxed text-ink-300">
+            Floods, waterlogging, landslides, potholes and blocked roads — reported by the people who drive them, checked by administrators, and weighed against tonight's rainfall before you leave.
+          </p>
+          <div className="mt-9 flex flex-wrap items-center gap-3">
+            {user ? (
+              <Link to="/route"><Button size="lg" icon={<Route className="size-4.5" />}>Plan a route</Button></Link>
+            ) : citizenDemo ? (
+              <Button size="lg" loading={busy === 'citizen'} onClick={() => signIn(citizenDemo)}>Try the live demo <ArrowRight className="size-4" /></Button>
+            ) : (
+              <Link to="/register"><Button size="lg">Get started <ArrowRight className="size-4" /></Button></Link>
+            )}
+            <Link to="/report"><Button size="lg" variant="secondary" icon={<Camera className="size-4.5" />}>Report a hazard</Button></Link>
           </div>
+          <p className="mt-5 text-[13px] text-ink-400">
+            {citizenDemo && !user ? 'No sign-up needed — the demo opens a shared account with sample data around Bengaluru.' : <Link to="/map" className="inline-flex items-center gap-1 text-ink-300 hover:text-ink-50">Explore the live map <ArrowUpRight className="size-3.5" /></Link>}
+          </p>
+        </div>
 
-          {/* Map preview */}
-          <div className="relative">
-            <div className="overflow-hidden rounded-2xl border border-ink-600/80 bg-ink-850 shadow-2xl shadow-black/40">
-              <div className="flex items-center justify-between border-b border-ink-600/70 px-4 py-2.5">
-                <div className="flex items-center gap-2 text-[13px] font-medium text-ink-100"><Layers className="size-4 text-brand-400" /> Live hazard map</div>
-                <span className="text-[11.5px] text-ink-300">{stats ? `${stats.preview.length} active report${stats.preview.length === 1 ? '' : 's'}` : 'Loading…'}</span>
-              </div>
-              <BaseMap center={[place.lat, place.lng]} zoom={11} className="h-[340px] sm:h-[400px]" layerControl={false}>
-                {stats?.preview.map((p) => (
-                  <CircleMarker key={p.id} center={[p.lat, p.lng]} radius={p.severity === 'critical' ? 9 : p.severity === 'high' ? 7.5 : 6}
-                    pathOptions={{ color: SEVERITIES[p.severity].color, weight: 2, fillColor: CATEGORIES[p.category].color, fillOpacity: 0.85, dashArray: p.status === 'pending' ? '3 3' : undefined }}>
-                    <Tooltip className="rk-tip" direction="top" offset={[0, -6]}>
-                      {CATEGORIES[p.category].label} · {SEVERITIES[p.severity].label} · {STATUSES[p.status].label}{p.isDemo ? ' · Demo' : ''}
-                    </Tooltip>
-                  </CircleMarker>
-                ))}
+        {/* Live map console — the scan reveals each reported hazard as it passes */}
+        <div className="relative animate-rise [animation-delay:80ms]">
+          <div className="overflow-hidden rounded-2xl border border-ink-600/70 bg-ink-850 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8),0_0_0_1px_rgb(255_255_255/0.02)]">
+            <div className="flex items-center justify-between border-b border-ink-700/80 px-4 py-2.5 text-[12px]">
+              <span className="flex items-center gap-2 text-ink-200">
+                <span className="relative flex size-1.5"><span className="absolute inset-0 animate-ping rounded-full bg-risk-low/70" /><span className="relative size-1.5 rounded-full bg-risk-low" /></span>
+                {place.name} · live reports
+              </span>
+              <span className="font-mono text-[11px] text-ink-400">{clock} IST</span>
+            </div>
+            <div className="relative">
+              <BaseMap center={[place.lat, place.lng]} zoom={11} className="h-[340px] sm:h-[420px]" layerControl={false} interactive={false}>
+                {stats && <ScanReveal points={stats.preview} />}
               </BaseMap>
-              <div className="grid grid-cols-2 divide-x divide-ink-600/70 border-t border-ink-600/70 sm:grid-cols-4">
-                <Stat label="Active hazards" value={t?.active} />
-                <Stat label="Critical now" value={t?.critical} tone="text-risk-critical" />
-                <Stat label="Verified active" value={t?.verifiedActive} tone="text-sky-300" />
-                <Stat label="Resolved" value={t?.resolved} tone="text-risk-low" />
-              </div>
+              {stats && (
+                <div className="rk-scan pointer-events-none absolute inset-y-0 left-0 z-[450] w-full" aria-hidden>
+                  <div className="absolute inset-y-0 left-0 w-px bg-brand-300/80 shadow-[0_0_24px_4px_rgb(56_189_248/0.35)]" />
+                  <div className="absolute inset-y-0 right-full w-40 bg-gradient-to-r from-transparent to-brand-400/10" />
+                </div>
+              )}
             </div>
-            <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-400">
-              <Info className="mt-px size-3.5 shrink-0" />
-              {statsError ? 'Live statistics are unavailable because the server could not be reached.'
-                : t && t.demo > 0 ? `Figures come from the Rakshak database. ${t.demo} of ${t.total} records are labelled demonstration data.`
-                : 'Figures come straight from the Rakshak database.'}
-            </p>
+            <dl className="grid grid-cols-2 border-t border-ink-700/80 sm:grid-cols-4">
+              {[
+                { k: 'Active hazards', v: t?.active, c: 'text-ink-50', dot: '#a9b4c8' },
+                { k: 'Critical now', v: t?.critical, c: 'text-ink-50', dot: SEVERITIES.critical.color },
+                { k: 'Verified', v: t?.verifiedActive, c: 'text-ink-50', dot: '#38bdf8' },
+                { k: 'Resolved', v: t?.resolved, c: 'text-ink-50', dot: SEVERITIES.low.color },
+              ].map((s, i) => (
+                <div key={s.k} className={cx('px-4 py-3.5', i > 0 && 'sm:border-l sm:border-ink-700/80', i % 2 === 1 && 'border-l border-ink-700/80', i >= 2 && 'max-sm:border-t max-sm:border-ink-700/80')}>
+                  <dt className="flex items-center gap-1.5 text-[11.5px] text-ink-400"><span className="size-1.5 rounded-full" style={{ background: s.dot }} />{s.k}</dt>
+                  <dd className="mt-1 text-[22px] leading-none font-semibold tracking-tight"><Count value={s.v} delay={SCAN_MS} className={s.c} /></dd>
+                </div>
+              ))}
+            </dl>
           </div>
+          <p className="mt-3 text-xs text-ink-400">
+            {statsError ? 'Live figures are unavailable because the server could not be reached.'
+              : t && t.demo > 0 ? `Straight from the Rakshak database · ${t.demo} of ${t.total} records are labelled sample data.`
+              : 'Straight from the Rakshak database.'}
+          </p>
         </div>
       </section>
 
-      {/* How it works */}
-      <section id="how" className="border-t border-ink-700/60 bg-ink-950/40">
-        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8">
-          <p className="text-sm font-medium text-brand-400">How it works</p>
-          <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight text-ink-50">From one citizen's photo to a safer route for everyone</h2>
-          <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-ink-600/70 bg-ink-600/70 md:grid-cols-4">
-            {[
-              { n: '01', icon: Camera, t: 'Report', d: 'Anyone signed in can drop a pin, pick a category and severity, and attach photos of the hazard.' },
-              { n: '02', icon: ShieldCheck, t: 'Verify', d: 'Administrators review each report and mark it verified, in progress, resolved or rejected.' },
-              { n: '03', icon: CloudRain, t: 'Combine', d: 'Reports are combined with live rainfall from Open-Meteo and the incident history of each place.' },
-              { n: '04', icon: Route, t: 'Route', d: 'Your route and its alternatives are scored and explained, so you can choose with your eyes open.' },
-            ].map(({ n, icon: I, t: title, d }) => (
-              <div key={n} className="bg-ink-850 p-6">
-                <div className="flex items-center justify-between"><I className="size-5 text-brand-400" /><span className="font-mono text-xs text-ink-400">{n}</span></div>
-                <p className="mt-6 text-[15px] font-semibold text-ink-50">{title}</p>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-300">{d}</p>
-              </div>
+      {/* Flow */}
+      <section id="flow" className="border-t border-ink-700/50">
+        <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8">
+          <h2 className="max-w-2xl text-3xl leading-tight font-semibold tracking-[-0.025em] text-ink-50 sm:text-[40px]">From one photo to a warning on everyone's route.</h2>
+          <ol className="relative mt-16 grid gap-10 md:grid-cols-4 md:gap-6">
+            <span className="absolute top-[18px] right-[12%] left-[4%] hidden h-px bg-gradient-to-r from-ink-600 via-ink-500 to-ink-600 md:block" aria-hidden />
+            {FLOW.map(({ icon: I, title, body, status }) => (
+              <li key={title} className="relative">
+                <span className="relative flex size-9 items-center justify-center rounded-full border border-ink-500 bg-ink-900 text-ink-100"><I className="size-4" /></span>
+                <h3 className="mt-6 text-[16px] font-semibold text-ink-50">{title}</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-ink-300">{body}</p>
+                <p className="mt-4 text-[12px] text-ink-400">Status: <span className="text-ink-200">{STATUSES[status].label}</span></p>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
-      {/* Features */}
-      <section id="features" className="border-t border-ink-700/60">
-        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8">
-          <p className="text-sm font-medium text-brand-400">Features</p>
-          <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight text-ink-50">Everything you need to read the road ahead</h2>
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { icon: MapPinned, t: 'Live hazard map', d: 'Eight hazard types with distinct markers. Unverified reports are drawn dashed so you always know what has been checked.' },
-              { icon: Route, t: 'Destination routing', d: 'Real road routes from OSRM with distance, time and turn-by-turn directions, plus alternatives when the router offers them.' },
-              { icon: Gauge, t: 'Explainable risk score', d: 'A transparent 0–100 rule-based score. Every point is traced back to a report, the rainfall or the place\'s history.' },
-              { icon: CloudRain, t: 'Weather intelligence', d: 'Current conditions, 24-hour rainfall and a 7-day forecast for any place, mapped to IMD rainfall categories.' },
-              { icon: Bell, t: 'Alerts that matter', d: 'Hear when your report changes status, when a hazard is verified near a saved place, or when your route crosses one.' },
-              { icon: ShieldCheck, t: 'Admin verification', d: 'A review queue, photo evidence, status history and user management for the people who keep the map honest.' },
-            ].map(({ icon: I, t: title, d }) => (
-              <div key={title} className="card p-6 transition-colors hover:border-ink-500">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-brand-500/10 text-brand-400"><I className="size-4.5" /></div>
-                <p className="mt-5 text-[15px] font-semibold text-ink-50">{title}</p>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-300">{d}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Smart navigation */}
-      <section id="navigation" className="border-t border-ink-700/60 bg-ink-950/40">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:items-center">
+      {/* Scoring */}
+      <section id="scoring" className="border-t border-ink-700/50 bg-ink-950/50">
+        <div className="mx-auto grid max-w-7xl gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[1fr_1.1fr] lg:items-center">
           <div>
-            <p className="text-sm font-medium text-brand-400">Smart navigation</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-50">See what's on the road before you're on it</h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-300">Enter where you're starting and where you're going. Rakshak draws the real road route, finds every reported hazard within 300 m of it, and tells you which road segments are affected.</p>
-            <ul className="mt-6 space-y-3 text-[14px] text-ink-200">
-              {[
-                'Hazards on the route count fully; those nearby count half',
-                'Unverified reports are weighed lower and labelled clearly',
-                'Alternatives are compared by time, distance and hazards',
-                'No reports never means "safe" — we say so on every route',
-              ].map((x) => <li key={x} className="flex gap-2.5"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-400" />{x}</li>)}
-            </ul>
-            <Link to="/route" className="mt-8 inline-block"><Button icon={<Route className="size-4" />}>Plan a route</Button></Link>
+            <h2 className="text-3xl leading-tight font-semibold tracking-[-0.025em] text-ink-50 sm:text-[40px]">A score you can argue with.</h2>
+            <p className="mt-5 max-w-md text-[15.5px] leading-relaxed text-ink-300">
+              Every route gets a number from 0 to 100, and every point in it is traced back to a report, the rainfall, or the road's history. It is a transparent rule set — not a black box, and not machine learning dressed up as one.
+            </p>
+            <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-ink-300">
+              No reports never means "safe". Rakshak says so on every route.
+            </p>
+            <Link to="/route" className="mt-8 inline-flex items-center gap-1.5 text-[14px] font-medium text-brand-300 hover:text-brand-200">Plan a route <ArrowRight className="size-4" /></Link>
           </div>
-          <div className="card overflow-hidden">
-            <div className="border-b border-ink-600/70 px-5 py-3 text-[13px] font-medium text-ink-100">How a route is scored</div>
-            <div className="divide-y divide-ink-600/60">
+          <div className="overflow-hidden rounded-2xl border border-ink-600/70 bg-ink-850">
+            <div className="flex items-center justify-between border-b border-ink-700/80 px-5 py-3 text-[13px]">
+              <span className="font-medium text-ink-100">Route risk, rule-based v1</span>
+              <span className="font-mono text-[11px] text-ink-400">max 100</span>
+            </div>
+            <div className="divide-y divide-ink-700/70">
               {[
-                { k: 'Active hazards', v: 'up to 55', d: 'Low 3 · Moderate 6 · High 12 · Critical 20 points each' },
-                { k: 'Report concentration', v: 'up to 10', d: '3+ reports on the route add 5, 6+ add 10' },
-                { k: 'Rainfall', v: 'up to 20', d: 'Past and next 24 h rainfall, IMD categories' },
-                { k: 'History', v: 'up to 15', d: 'Incidents along the route in the past 12 months' },
+                { k: 'Active hazards', v: 55, d: 'Low 3 · Moderate 6 · High 12 · Critical 20 each. Unverified count half; 75–300 m off the road count half again.' },
+                { k: 'Rainfall', v: 20, d: 'Past and next 24 h, by IMD categories. Missing weather is shown as missing, never guessed.' },
+                { k: 'History', v: 15, d: 'Incidents within 300 m of the route in the past 12 months.' },
+                { k: 'Concentration', v: 10, d: 'Three or more reports clustered on one route.' },
               ].map((r) => (
-                <div key={r.k} className="flex items-start justify-between gap-4 px-5 py-3.5">
-                  <div><p className="text-[13.5px] text-ink-50">{r.k}</p><p className="mt-0.5 text-xs text-ink-300">{r.d}</p></div>
-                  <span className="shrink-0 font-mono text-xs text-ink-200">{r.v}</span>
+                <div key={r.k} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 px-5 py-4">
+                  <p className="text-[14px] text-ink-50">{r.k}</p>
+                  <span className="font-mono text-xs text-ink-300 tabular">{r.v}</span>
+                  <div className="col-span-2 h-1 overflow-hidden rounded-full bg-ink-700"><div className="h-full rounded-full bg-brand-400/80" style={{ width: `${r.v}%` }} /></div>
+                  <p className="col-span-2 text-[12.5px] leading-relaxed text-ink-400">{r.d}</p>
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-4 border-t border-ink-600/70 text-center text-[11.5px] font-medium">
+            <div className="grid grid-cols-4 text-center text-[11.5px] font-medium">
               {(['low', 'moderate', 'high', 'critical'] as const).map((k, i) => (
-                <div key={k} className="py-2.5" style={{ color: SEVERITIES[k].color, background: `${SEVERITIES[k].color}14` }}>{SEVERITIES[k].label} {['0–24', '25–49', '50–74', '75–100'][i]}</div>
+                <div key={k} className="py-2.5" style={{ color: SEVERITIES[k].color, background: `${SEVERITIES[k].color}12` }}>{SEVERITIES[k].label} <span className="font-mono opacity-70">{['0–24', '25–49', '50–74', '75–100'][i]}</span></div>
               ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Reporting */}
-      <section id="reporting" className="border-t border-ink-700/60">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:items-center">
-          <div className="order-2 grid grid-cols-2 gap-3 lg:order-1">
+      {/* Hazard legend */}
+      <section id="hazards" className="border-t border-ink-700/50">
+        <div className="mx-auto grid max-w-7xl gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <h2 className="text-3xl leading-tight font-semibold tracking-[-0.025em] text-ink-50 sm:text-[40px]">Read the map at a glance.</h2>
+            <p className="mt-5 max-w-sm text-[15.5px] leading-relaxed text-ink-300">The pin's fill is the hazard. Its outline is the severity. A dashed outline means no one has checked it yet; a faded pin has been cleared.</p>
+            <div className="mt-8 flex flex-wrap items-end gap-5 text-[12px] text-ink-300">
+              {(['low', 'moderate', 'high', 'critical'] as const).map((k) => (
+                <span key={k} className="flex flex-col items-center gap-1.5"><Pin color="#3b4a66" ring={SEVERITIES[k].color}><span className="size-1.5 rounded-full bg-white/80" /></Pin>{SEVERITIES[k].label}</span>
+              ))}
+            </div>
+          </div>
+          <ul className="grid gap-x-10 sm:grid-cols-2">
             {(Object.keys(CATEGORIES) as Category[]).map((k) => {
               const c = CATEGORIES[k];
               const I = c.icon;
               return (
-                <div key={k} className="card flex items-center gap-3 p-3.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg" style={{ background: `${c.color}1f`, color: c.color }}><I className="size-4.5" /></span>
-                  <div className="min-w-0"><p className="truncate text-[13.5px] font-medium text-ink-50">{c.label}</p><p className="truncate text-[11.5px] text-ink-400">{c.hint}</p></div>
-                </div>
+                <li key={k} className="flex items-start gap-4 border-b border-ink-700/60 py-4">
+                  <Pin color={c.color} ring="#0a101c"><I className="size-3" strokeWidth={2.4} /></Pin>
+                  <div>
+                    <p className="text-[14.5px] font-medium text-ink-50">{c.label}</p>
+                    <p className="mt-0.5 text-[13px] text-ink-400">{c.hint}</p>
+                  </div>
+                </li>
               );
             })}
-          </div>
-          <div className="order-1 lg:order-2">
-            <p className="text-sm font-medium text-brand-400">Citizen reporting</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-50">Thirty seconds to warn your whole neighbourhood</h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-300">Use your phone's GPS or drag the pin to the exact spot, choose what you see and how bad it is, and add up to three photos. Your report appears on the map immediately as unverified, and you'll be notified as administrators verify and resolve it.</p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              {(['pending', 'verified', 'in_progress', 'resolved'] as Status[]).map((s, i) => (
-                <span key={s} className="flex items-center gap-2 text-[12.5px] text-ink-200">
-                  <span className="rounded-md border border-ink-600 bg-ink-850 px-2.5 py-1">{STATUSES[s].label}</span>
-                  {i < 3 && <ArrowRight className="size-3.5 text-ink-400" />}
-                </span>
-              ))}
-            </div>
-            <Link to="/report" className="mt-8 inline-block"><Button variant="secondary" icon={<Camera className="size-4" />}>Report a hazard</Button></Link>
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="border-t border-ink-700/60">
-        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8">
-          <div className="relative overflow-hidden rounded-2xl border border-ink-600/80 bg-ink-850 px-8 py-12 sm:px-12">
-            <div className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-brand-500/10 blur-3xl" />
-            <h2 className="max-w-lg text-3xl font-semibold tracking-tight text-ink-50">Your next trip deserves a second look.</h2>
-            <p className="mt-3 max-w-lg text-[15px] text-ink-300">Create a free account to plan routes, report hazards and get alerts for the places you care about.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link to={cta}><Button size="lg">{user ? 'Open dashboard' : 'Get started — it\'s free'}</Button></Link>
-              <Link to="/map"><Button size="lg" variant="outline" icon={<Search className="size-4" />}>Explore the map</Button></Link>
+      {/* Demo */}
+      {config?.demoMode && (
+        <section id="demo" className="border-t border-ink-700/50 bg-ink-950/50">
+          <div className="mx-auto grid max-w-7xl gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-start">
+            <div>
+              <h2 className="text-3xl leading-tight font-semibold tracking-[-0.025em] text-ink-50 sm:text-[40px]">Walk through it with sample data.</h2>
+              <p className="mt-5 max-w-sm text-[15.5px] leading-relaxed text-ink-300">Two shared accounts, already populated: a citizen with a report history and saved places, and an administrator with a review queue. Sign in with one click, or copy the credentials.</p>
             </div>
+            <DemoAccess />
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* Footer */}
-      <footer className="border-t border-ink-700/60">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-          <div>
+      <footer className="border-t border-ink-700/50">
+        <div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-12 sm:px-8 md:flex-row md:justify-between">
+          <div className="max-w-xs">
             <Logo />
-            <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-ink-400">Local disaster and road-risk intelligence, built on reports from the people who use the roads.</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-ink-400">Local disaster and road-risk intelligence, built on reports from the people who use the roads.</p>
           </div>
-          <div>
-            <p className="text-[13px] font-medium text-ink-100">Product</p>
-            <ul className="mt-3 space-y-2 text-[13px] text-ink-400">
-              <li><Link to="/map" className="hover:text-ink-100">Hazard map</Link></li>
-              <li><Link to="/route" className="hover:text-ink-100">Route planner</Link></li>
-              <li><Link to="/weather" className="hover:text-ink-100">Weather</Link></li>
-              <li><Link to="/risk" className="hover:text-ink-100">Risk analytics</Link></li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-[13px] font-medium text-ink-100">Account</p>
-            <ul className="mt-3 space-y-2 text-[13px] text-ink-400">
-              <li><Link to="/register" className="hover:text-ink-100">Create account</Link></li>
-              <li><Link to="/login" className="hover:text-ink-100">Sign in</Link></li>
-              <li><Link to="/report" className="hover:text-ink-100">Report a hazard</Link></li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-[13px] font-medium text-ink-100">Data sources</p>
-            <ul className="mt-3 space-y-2 text-[13px] text-ink-400">
-              <li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:text-ink-100">OpenStreetMap</a></li>
-              <li><a href="https://project-osrm.org" target="_blank" rel="noreferrer" className="hover:text-ink-100">OSRM routing</a></li>
-              <li><a href="https://open-meteo.com" target="_blank" rel="noreferrer" className="hover:text-ink-100">Open-Meteo weather</a></li>
-            </ul>
+          <div className="grid grid-cols-2 gap-x-14 gap-y-2 text-[13px] text-ink-400 sm:grid-cols-3">
+            <Link to="/map" className="hover:text-ink-100">Hazard map</Link>
+            <Link to="/route" className="hover:text-ink-100">Route planner</Link>
+            <Link to="/report" className="hover:text-ink-100">Report a hazard</Link>
+            <Link to="/weather" className="hover:text-ink-100">Weather</Link>
+            <Link to="/register" className="hover:text-ink-100">Create account</Link>
+            <Link to="/login" className="hover:text-ink-100">Sign in</Link>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:text-ink-100">© OpenStreetMap</a>
+            <a href="https://project-osrm.org" target="_blank" rel="noreferrer" className="hover:text-ink-100">OSRM routing</a>
+            <a href="https://open-meteo.com" target="_blank" rel="noreferrer" className="hover:text-ink-100">Open-Meteo</a>
           </div>
         </div>
-        <div className="border-t border-ink-700/60">
-          <p className="mx-auto max-w-7xl px-5 py-5 text-xs text-ink-400 sm:px-8">© {new Date().getFullYear()} Rakshak. Risk scores are guidance based on reports and weather, not a guarantee of safety. In an emergency, call 112.</p>
-        </div>
+        <p className="mx-auto max-w-7xl border-t border-ink-700/50 px-5 py-5 text-xs text-ink-500 sm:px-8">© {new Date().getFullYear()} Rakshak. Risk scores are guidance from reports and weather, not a guarantee of safety. In an emergency, call 112.</p>
       </footer>
     </div>
   );

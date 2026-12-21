@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import type L from 'leaflet';
 import { Marker, Polyline, Popup, Tooltip } from 'react-leaflet';
 import {
   AlertTriangle, ArrowDownUp, ChevronDown, Clock, CornerUpRight, Flag, History, Info, Loader2, Navigation, PanelLeftClose, PanelLeftOpen, RotateCcw, Route as RouteIcon, ShieldAlert, Trash2,
@@ -10,6 +11,21 @@ import { ago, duration, km } from '../lib/format';
 import { useLocationCtx } from '../context/LocationContext';
 import { useToast } from '../context/ToastContext';
 import { useNotifications } from '../context/NotificationContext';
+
+/** A polyline that draws itself along the road once, when a route first appears. */
+function DrawnLine(props: ComponentProps<typeof Polyline>) {
+  const ref = useRef<L.Polyline>(null);
+  useEffect(() => {
+    const el = ref.current?.getElement() as SVGPathElement | undefined;
+    if (!el) return;
+    el.setAttribute('pathLength', '1');
+    el.classList.add('rk-draw');
+    const done = () => { el.classList.remove('rk-draw'); el.removeAttribute('pathLength'); };
+    el.addEventListener('animationend', done, { once: true });
+    return () => el.removeEventListener('animationend', done);
+  }, []);
+  return <Polyline ref={ref} {...props} />;
+}
 import { useAsync } from '../hooks/useAsync';
 import { BaseMap, FitBounds, InvalidateOnResize } from '../components/map/BaseMap';
 import { hazardIcon, pointIcon } from '../components/map/icons';
@@ -283,8 +299,8 @@ export default function RoutePlanner() {
           ))}
           {route && (
             <>
-              <Polyline positions={route.geometry.map(([lng, lat]) => [lat, lng])} pathOptions={{ color: '#05080f', weight: 10, opacity: 0.6 }} />
-              <Polyline positions={route.geometry.map(([lng, lat]) => [lat, lng])} pathOptions={{ color: RISK[route.risk.category].color === '#22c55e' ? '#38bdf8' : RISK[route.risk.category].color, weight: 6 }} />
+              <DrawnLine key={`casing-${route.geometry.length}-${route.geometry[0]?.join()}-${selected}`} positions={route.geometry.map(([lng, lat]) => [lat, lng])} pathOptions={{ color: '#05080f', weight: 10, opacity: 0.6 }} />
+              <DrawnLine key={`line-${route.geometry.length}-${route.geometry[0]?.join()}-${selected}`} positions={route.geometry.map(([lng, lat]) => [lat, lng])} pathOptions={{ color: RISK[route.risk.category].color === '#22c55e' ? '#38bdf8' : RISK[route.risk.category].color, weight: 6 }} />
               {route.hazards.map((h) => (
                 <Marker key={h.id} position={[h.latitude, h.longitude]} icon={hazardIcon(h.category, h.severity, h.status)}>
                   <Popup><IncidentPopup incident={h} onOpen={setOpenId} /></Popup>

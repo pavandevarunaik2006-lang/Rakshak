@@ -23,6 +23,9 @@ export const config = {
     email: process.env.ADMIN_EMAIL || '',
     password: process.env.ADMIN_PASSWORD || '',
   },
+  // Demo mode publishes shared demo accounts (see src/db/demoAccounts.js). On by default
+  // outside production; set DEMO_MODE=false to disable it.
+  demoMode: process.env.DEMO_MODE ? process.env.DEMO_MODE === 'true' : (process.env.NODE_ENV || 'development') !== 'production',
   defaultCenter: { lat: num(process.env.DEFAULT_LAT, 12.9716), lng: num(process.env.DEFAULT_LNG, 77.5946) },
   services: {
     userAgent: process.env.OSM_USER_AGENT || 'Rakshak/1.0 (local development)',

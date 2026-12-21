@@ -4,6 +4,20 @@
 
 Rakshak is a full-stack web platform where citizens report road hazards (flooding, waterlogging, landslides, potholes, road damage, fallen trees, traffic obstructions), administrators verify them, and anyone signed in can plan a real road route that is checked against those reports and live rainfall before they travel.
 
+## Demo mode
+
+Rakshak ships with two shared demo accounts so anyone can explore it without signing up. They are created by `npm run db:setup` and listed on the landing and sign-in pages with one-click sign-in.
+
+| Role | Email | Password | What's in it |
+| --- | --- | --- | --- |
+| Citizen | `citizen@demo.rakshak.app` | `Citizen@2026` | 6 reports in every status, 2 saved places, notifications |
+| Administrator | `admin@demo.rakshak.app` | `Admin@2026` | Review queue, verification history, user management |
+
+- A banner inside the app shows you're in demo mode and switches between the two accounts.
+- Demo accounts can't change their password and can't be deactivated or re-roled, so they keep working for everyone.
+- All sample incidents carry a **Demo** badge (`is_demo = 1`).
+- Demo mode is on by default in development and off when `NODE_ENV=production`. Set `DEMO_MODE=true` or `false` in `server/.env` to choose. When it's off, the demo accounts can't sign in and the demo panels disappear.
+
 ## Features
 
 | Area | What it does |
@@ -76,13 +90,14 @@ Edit `server/.env`:
 | `DEFAULT_LAT`, `DEFAULT_LNG` | Map centre before the user shares a location (default Bengaluru) |
 | `OSM_USER_AGENT` | Identify your deployment to OpenStreetMap services |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional. Enables "Forgot password". Without them the page explains that reset is not configured. |
+| `DEMO_MODE` | `true`/`false`. Enables the shared demo accounts above. Defaults to on outside production. |
 | `NOMINATIM_URL`, `PHOTON_URL`, `OSRM_URL`, `OPEN_METEO_URL` | Optional overrides, e.g. self-hosted instances |
 
 ### 4. Create tables and demo data
 ```bash
 npm run db:setup
 ```
-This creates the database and all tables (`users`, `incidents`, `incident_images`, `incident_updates`, `saved_locations`, `notifications`, `weather_records`, `route_search_history`), the admin account, and 19 demonstration incidents around Bengaluru. Demo rows are stored with `is_demo = 1` and shown with a **Demo** badge everywhere. Use `npm --prefix server run db:migrate` instead to skip demo data.
+This creates the database and all tables, the demo accounts (when demo mode is on) (`users`, `incidents`, `incident_images`, `incident_updates`, `saved_locations`, `notifications`, `weather_records`, `route_search_history`), the admin account, and 19 demonstration incidents around Bengaluru. Demo rows are stored with `is_demo = 1` and shown with a **Demo** badge everywhere. Use `npm --prefix server run db:migrate` instead to skip demo data.
 
 ### 5. Run
 In two terminals:

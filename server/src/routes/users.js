@@ -33,6 +33,7 @@ r.patch('/me', async (req, res) => {
 
 r.post('/me/password', async (req, res) => {
   const body = z.object({ currentPassword: z.string().min(1, 'Enter your current password'), newPassword: passwordSchema }).parse(req.body);
+  if (req.user.is_demo) throw new HttpError(403, 'The demo account password cannot be changed, so it keeps working for everyone.');
   const user = await one('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
   if (!(await bcrypt.compare(body.currentPassword, user.password_hash))) throw new HttpError(400, 'Current password is incorrect', { field: 'currentPassword' });
   await query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(body.newPassword, 12), req.user.id]);

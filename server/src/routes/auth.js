@@ -8,6 +8,7 @@ import { signToken, requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/error.js';
 import { smtpConfigured, config } from '../config.js';
 import { sendMail } from '../services/mailer.js';
+import { DEMO_ACCOUNTS } from '../db/demoAccounts.js';
 
 const r = Router();
 const limiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Please wait a few minutes.' } });
@@ -16,9 +17,14 @@ const password = z.string().min(8, 'Use at least 8 characters').max(72, 'Use at 
   .regex(/[A-Za-z]/, 'Include at least one letter').regex(/[0-9]/, 'Include at least one number');
 const email = z.string().trim().toLowerCase().email('Enter a valid email address').max(190);
 
-export const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone ?? null, city: u.city ?? null, createdAt: u.created_at });
+export const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone ?? null, city: u.city ?? null, isDemo: Boolean(u.is_demo), createdAt: u.created_at });
 
-r.get('/config', (_req, res) => res.json({ passwordResetEnabled: smtpConfigured(), defaultCenter: config.defaultCenter }));
+r.get('/config', (_req, res) => res.json({
+  passwordResetEnabled: smtpConfigured(),
+  defaultCenter: config.defaultCenter,
+  demoMode: config.demoMode,
+  demoAccounts: config.demoMode ? DEMO_ACCOUNTS.map(({ key, role, name, email, password, description }) => ({ key, role, name, email, password, description })) : [],
+}));
 
 r.post('/register', limiter, async (req, res) => {
   const body = z.object({ name: z.string().trim().min(2, 'Enter your full name').max(100), email, password }).parse(req.body);
@@ -37,6 +43,7 @@ r.post('/login', limiter, async (req, res) => {
   const ok = user && (await bcrypt.compare(body.password, user.password_hash));
   if (!ok) throw new HttpError(401, 'Incorrect email or password');
   if (!user.is_active) throw new HttpError(403, 'This account has been deactivated. Contact an administrator.');
+  if (user.is_demo && !config.demoMode) throw new HttpError(403, 'Demo accounts are disabled on this server.');
   await query('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?', [user.id]);
   res.json({ token: signToken(user), user: publicUser(user) });
 });
@@ -51,7 +58,7 @@ r.post('/forgot-password', limiter, async (req, res) => {
   const body = z.object({ email, resetUrlBase: z.string().url() }).parse(req.body);
   const origin = new URL(body.resetUrlBase).origin;
   if (!config.clientOrigins.includes(origin)) throw new HttpError(400, 'Invalid reset link origin');
-  const user = await one('SELECT id, name, email FROM users WHERE email = ? AND is_active = 1', [body.email]);
+  const user = await one('SELECT id, name, email FROM users WHERE email = ? AND is_active = 1 AND is_demo = 0', [body.email]);
   if (user) {
     const token = crypto.randomBytes(32).toString('hex');
     const hash = crypto.createHash('sha256').update(token).digest('hex');

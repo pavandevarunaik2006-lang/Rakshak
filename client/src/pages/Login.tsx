@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { ApiError, errMsg } from '../lib/api';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Button, Field, Input } from '../components/ui';
+import { DemoAccess } from '../components/DemoAccess';
+import { useAppConfig } from '../hooks/useAppConfig';
 
 export default function Login() {
   const { login } = useAuth();
@@ -16,6 +18,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
+  const config = useAppConfig();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -54,6 +57,12 @@ export default function Login() {
         <div className="flex justify-end"><Link to="/forgot-password" className="text-[13px] text-ink-300 hover:text-ink-100">Forgot password?</Link></div>
         <Button type="submit" className="w-full" size="lg" loading={loading}>Sign in</Button>
       </form>
+      {config?.demoMode && (
+        <div id="demo" className="mt-8">
+          <div className="mb-4 flex items-center gap-3 text-xs text-ink-400"><span className="hairline flex-1" />Or explore with a demo account<span className="hairline flex-1" /></div>
+          <DemoAccess compact />
+        </div>
+      )}
     </AuthLayout>
   );
 }

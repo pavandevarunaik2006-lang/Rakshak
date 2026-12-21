@@ -28,7 +28,7 @@ export function hazardIcon(category: Category, severity: Severity, status: Statu
       </svg>
       <div style="position:absolute;left:0;right:0;top:${size * 0.2}px;display:flex;justify-content:center">${icon}</div>
     </div>`;
-  const div = L.divIcon({ html, className: 'rk-marker', iconSize: [size, size * 1.18], iconAnchor: [size / 2, size * 1.15], popupAnchor: [0, -size] });
+  const div = L.divIcon({ html, className: 'rk-marker rk-pop', iconSize: [size, size * 1.18], iconAnchor: [size / 2, size * 1.15], popupAnchor: [0, -size] });
   cache.set(key, div);
   return div;
 }
